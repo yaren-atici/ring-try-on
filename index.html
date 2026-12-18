@@ -1,0 +1,1062 @@
+<!DOCTYPE html>
+<!-- Ring Try-On - Copyright (c) 2026 Yaren Atıcı. All rights reserved. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ring Try-On</title>
+<link rel="icon" href="data:,">
+<style>
+  :root{
+    --bg:#0a0a0b; --panel:#121214; --ink:#f2efe8; --dim:#8a857b;
+    --gold:#c9a96a; --line:#26241f; --line2:#3a362e;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);
+    font-family:"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+  body{background:radial-gradient(ellipse at top,#17150f 0%,var(--bg) 60%)}
+  #app{min-height:100%;display:flex;flex-direction:column;align-items:center;padding:22px 16px;gap:18px}
+
+  header{text-align:center}
+  h1{font-family:Georgia,"Times New Roman",serif;font-weight:400;font-size:26px;letter-spacing:.08em;margin:0}
+  .sub{font-size:10.5px;letter-spacing:.32em;text-transform:uppercase;color:var(--gold);margin-top:6px}
+
+  /* left panel, video, right panel */
+  #layout{display:grid;grid-template-columns:210px auto 210px;gap:22px;align-items:center}
+  #stage{position:relative;width:min(520px,calc((100vh - 200px)*.75));aspect-ratio:3/4;background:#050505;
+    border:1px solid var(--line2);border-radius:4px;overflow:hidden;
+    box-shadow:0 30px 80px rgba(0,0,0,.6),0 0 0 6px #0f0e0c,0 0 0 7px var(--line)}
+  video,#frame,#gl{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+  #gl{filter:blur(.35px)}
+  .mirror{transform:scaleX(-1)}
+  .badge{position:absolute;top:12px;left:12px;z-index:3;font-size:9.5px;letter-spacing:.25em;
+    color:var(--ink);background:rgba(0,0,0,.45);padding:4px 9px;border-radius:2px}
+  .badge::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;
+    background:#d4554a;margin-right:7px;vertical-align:1px}
+
+  #go{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:4;
+    background:transparent;color:var(--ink);border:1px solid var(--gold);border-radius:2px;
+    padding:13px 30px;font-size:11px;letter-spacing:.3em;text-transform:uppercase;cursor:pointer}
+  #go:hover{background:var(--gold);color:#16130c}
+  #go:disabled{opacity:.4;cursor:default}
+
+  .panel{display:flex;flex-direction:column;gap:14px;visibility:hidden}
+  .panel.on{visibility:visible}
+  .box{background:var(--panel);border:1px solid var(--line);border-radius:3px;padding:14px 14px 12px}
+  .lab{font-size:9.5px;letter-spacing:.28em;text-transform:uppercase;color:var(--dim);margin-bottom:10px}
+  .row{display:flex;align-items:center;justify-content:space-between;gap:8px}
+  .val{font-family:Georgia,"Times New Roman",serif;font-size:16px;text-align:center;flex:1}
+  .arrow{background:transparent;border:1px solid var(--line2);color:var(--ink);width:30px;height:30px;
+    border-radius:50%;cursor:pointer;font-size:14px;line-height:1}
+  .arrow:hover{border-color:var(--gold);color:var(--gold)}
+  .dot{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:8px;
+    vertical-align:0;box-shadow:inset 0 -2px 3px rgba(0,0,0,.35)}
+  .wide{width:100%;background:transparent;border:1px solid var(--line2);color:var(--ink);border-radius:2px;
+    padding:10px;font-size:10.5px;letter-spacing:.2em;text-transform:uppercase;cursor:pointer}
+  .wide:hover{border-color:var(--gold);color:var(--gold)}
+  .wide + .wide{margin-top:8px}
+
+  #status{font-size:11px;letter-spacing:.06em;color:var(--dim);min-height:16px;text-align:center;max-width:560px}
+  #status.err{color:#e08a80} #status.ok{color:var(--gold)}
+  button:focus-visible{outline:1px solid var(--gold);outline-offset:2px}
+
+  /* phones: the panels go under the video */
+  @media (max-width:980px){
+    #layout{grid-template-columns:1fr;justify-items:center}
+    #stage{width:min(100%,460px)}
+    .panel{width:min(100%,460px);display:grid;grid-template-columns:1fr 1fr;gap:10px}
+    .panel.on{display:grid}
+    #left{order:2} #right{order:3}
+  }
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1>Ring Try-On</h1>
+    <div class="sub">Virtual fitting</div>
+  </header>
+
+  <div id="layout">
+    <aside class="panel" id="left">
+      <div class="box">
+        <div class="lab">Ring</div>
+        <div class="row"><button class="arrow" id="prev" aria-label="Previous ring">&lsaquo;</button><span class="val" id="ringName">-</span><button class="arrow" id="next" aria-label="Next ring">&rsaquo;</button></div>
+      </div>
+      <div class="box">
+        <div class="lab">Metal</div>
+        <div class="row"><button class="arrow" id="goldPrev" aria-label="Previous metal">&lsaquo;</button><span class="val"><span class="dot" id="goldDot"></span><span id="goldName">-</span></span><button class="arrow" id="goldNext" aria-label="Next metal">&rsaquo;</button></div>
+      </div>
+    </aside>
+
+    <div id="stage">
+      <span class="badge">LIVE</span>
+      <video id="cam" class="mirror" playsinline muted></video>
+      <canvas id="frame" class="mirror"></canvas>
+      <canvas id="gl" class="mirror"></canvas>
+      <button id="go">Start camera</button>
+    </div>
+
+    <aside class="panel" id="right">
+      <div class="box">
+        <div class="lab">Carat</div>
+        <div class="row"><button class="arrow" id="caratDown" aria-label="Smaller stone">&minus;</button><span class="val" id="caratName">-</span><button class="arrow" id="caratUp" aria-label="Bigger stone">+</button></div>
+      </div>
+      <div class="box">
+        <div class="lab">Ring size</div>
+        <div class="row"><button class="arrow" id="smaller" aria-label="Smaller ring">&minus;</button><span class="val" id="sizeName">100%</span><button class="arrow" id="bigger" aria-label="Bigger ring">+</button></div>
+      </div>
+      <div class="box">
+        <button class="wide" id="turn">Turn stone</button>
+        <button class="wide" id="flip">Switch camera</button>
+        <button class="wide" id="occlusion">Back hidden</button>
+      </div>
+    </aside>
+  </div>
+
+  <div id="status" role="status">Press start and show the back of your hand.</div>
+</div>
+
+<!-- Diamond shader: follows the light ray as it bounces inside the stone -->
+<script type="x-shader" id="diamondVertex">
+  varying vec3 vPos;
+  varying vec3 vFacet;
+  varying vec3 vView;
+  varying mat3 vToWorld;
+  void main() {
+    mat4 m = modelMatrix;
+    #ifdef USE_INSTANCING
+      m = modelMatrix * instanceMatrix;
+    #endif
+    vPos = position;
+    vFacet = normal;
+    vToWorld = mat3(m);
+    // the camera is orthographic, so every pixel looks straight down -z
+    vView = normalize(transpose(mat3(m)) * vec3(0.0, 0.0, -1.0));
+    gl_Position = projectionMatrix * viewMatrix * m * vec4(position, 1.0);
+  }
+</script>
+<script type="x-shader" id="diamondFragment">
+  uniform vec4 planes[PLANE_COUNT];
+  uniform sampler2D lights;
+  uniform vec3 roomColor;
+  varying vec3 vPos;
+  varying vec3 vFacet;
+  varying vec3 vView;
+  varying mat3 vToWorld;
+
+  vec3 lightFrom(vec3 dir) {
+    vec3 d = normalize(vToWorld * dir);
+    vec2 uv = vec2(atan(d.z, d.x) / 6.28318 + 0.5, asin(clamp(d.y, -1.0, 1.0)) / 3.14159 + 0.5);
+    return texture2D(lights, uv).rgb * 2.0;
+  }
+
+  float fresnel(float c) {
+    return 0.172 + 0.828 * pow(1.0 - clamp(c, 0.0, 1.0), 5.0);
+  }
+
+  vec3 trace(vec3 p, vec3 view, vec3 n) {
+    float f = fresnel(dot(-view, n));
+    vec3 color = lightFrom(reflect(view, n)) * f;
+    vec3 dir = refract(view, n, 1.0 / 2.42);
+    float power = 1.0 - f;
+
+    for (int bounce = 0; bounce < 5; bounce++) {
+      // find the facet the ray hits next
+      float nearest = 1e9;
+      vec3 hit = -n;
+      for (int i = 0; i < PLANE_COUNT; i++) {
+        float facing = dot(planes[i].xyz, dir);
+        if (facing > 0.0001) {
+          float t = max((planes[i].w - dot(planes[i].xyz, p)) / facing, 0.0);
+          if (t < nearest) { nearest = t; hit = planes[i].xyz; }
+        }
+      }
+      p += dir * nearest;
+
+      // part of the light leaves the stone, the rest keeps bouncing
+      vec3 outG = refract(dir, -hit, 2.42);
+      if (dot(outG, outG) > 0.0) {
+        float back = fresnel(dot(outG, hit));
+        vec3 outR = refract(dir, -hit, 2.40);
+        vec3 outB = refract(dir, -hit, 2.45);
+        if (dot(outB, outB) == 0.0) outB = outG;
+        vec3 c = vec3(lightFrom(outR).r, lightFrom(outG).g, lightFrom(outB).b);
+        color += c * power * (1.0 - back);
+        power *= back;
+      }
+      dir = reflect(dir, hit);
+    }
+    return color + lightFrom(dir) * power * 0.5;
+  }
+
+  void main() {
+    vec3 n = normalize(vFacet);
+    vec3 view = normalize(vView);
+    vec3 dx = dFdx(vPos) * 0.25;
+    vec3 dy = dFdy(vPos) * 0.25;
+    // four rays per pixel, otherwise a small stone flickers
+    vec3 color = trace(vPos + dx + dy, view, n) + trace(vPos - dx + dy, view, n)
+               + trace(vPos + dx - dy, view, n) + trace(vPos - dx - dy, view, n);
+    color *= 0.25 * roomColor;
+
+    gl_FragColor = vec4(min(color, 1.0), 1.0);
+    #include <colorspace_fragment>
+  }
+</script>
+
+<script type="module">
+import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+
+const VISION_URL = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
+const HAND_MODEL_URL = "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task";
+
+// rot:   rotation in degrees. The band hole must point along Z and the stone along +Y.
+// hole:  inner diameter of the band in the units of the file (these are in meters).
+// fit:   size correction, 1 means the hole is as wide as the finger.
+// lift:  moves the ring towards the stone side, in finger widths.
+// carat: size of the center stone as it was modeled.
+// band:  thickness of the band, 1 = as modeled. The pave band stays 1, its stones sit on it.
+// fit 1 = the inside of the band is exactly as wide as the finger, so the band wraps it.
+const MODELS = [
+  { file: "ring1.glb", name: "Solitaire",   rot: [0, 0, 0], hole: 0.0165, fit: 1, lift: 0, carat: 1,   band: 0.7 },
+  { file: "ring2.glb", name: "Halo",        rot: [0, 0, 0], hole: 0.0165, fit: 1, lift: 0, carat: 1,   band: 0.7 },
+  { file: "ring3.glb", name: "Emerald cut", rot: [0, 0, 0], hole: 0.0165, fit: 1, lift: 0, carat: 1.5, band: 0.7 },
+  { file: "ring4.glb", name: "Three-stone", rot: [0, 0, 0], hole: 0.0165, fit: 1, lift: 0, carat: 0.8, band: 0.7 },
+  { file: "ring5.glb", name: "Pave band",   rot: [0, 0, 0], hole: 0.0165, fit: 1, lift: 0, carat: 1,   band: 1 },
+  // these three bands are already thin, so they keep their thickness
+  { file: "ring6.glb", name: "Oval",        rot: [0, 0, 0], hole: 0.0165, fit: 1, lift: 0, carat: 1,   band: 1 },
+  { file: "ring7.glb", name: "Pear halo",   rot: [0, 0, 0], hole: 0.0165, fit: 1, lift: 0, carat: 1,   band: 1 },
+  { file: "ring8.glb", name: "Princess",    rot: [0, 0, 0], hole: 0.0165, fit: 1, lift: 0, carat: 1,   band: 1 }
+];
+
+// softer colors than before, real gold is less orange than it looks in pictures
+const GOLDS = [
+  { name: "18K yellow", color: [1.0, 0.77, 0.43] },
+  { name: "14K yellow", color: [0.98, 0.8, 0.53] },
+  { name: "White gold", color: [0.93, 0.93, 0.91] },
+  { name: "Rose gold",  color: [0.97, 0.67, 0.56] }
+];
+const CARATS = [0.3, 0.5, 0.75, 1, 1.5, 2, 3];
+
+// raise this number after replacing a .glb file, otherwise the browser keeps the old one
+const MODEL_VERSION = 2;
+
+const RING_POSITION = 0.42;  // 0 = knuckle, 1 = middle joint
+const FINGER_WIDTH = 1.0;    // first guess of the finger width compared to the gap between knuckles,
+                             // the real width is measured in the image (see measureFinger)
+
+const $ = (id) => document.getElementById(id);
+const video = $("cam");
+const canvas = $("gl");
+const frame = $("frame");
+const frameCtx = frame.getContext("2d");
+
+function setStatus(text, type = "") {
+  if ($("status").textContent !== text) $("status").textContent = text;
+  $("status").className = type;
+}
+
+// ---------- scene ----------
+
+const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
+renderer.setClearColor(0x000000, 0);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+
+// color and strength of the light in the room, measured from the camera image
+const roomColor = new THREE.Color(1, 1, 1);
+
+const scene = new THREE.Scene();
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromEquirectangular(makeStudioTexture()).texture;
+
+// one unit in the scene is one pixel of the video
+const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 4000);
+camera.position.z = 2000;
+
+// this group sits on the finger, its size is 1 = finger width
+const finger = new THREE.Group();
+finger.visible = false;
+scene.add(finger);
+
+const ringHolder = new THREE.Group();
+finger.add(ringHolder);
+
+// invisible finger: only writes depth, so it hides the back of the ring
+const hiddenMaterial = new THREE.MeshBasicMaterial({ colorWrite: false });
+const occluder = new THREE.Mesh(new THREE.CylinderGeometry(0.485, 0.485, 1.5, 48), hiddenMaterial);
+occluder.rotation.x = Math.PI / 2;
+occluder.renderOrder = -2;
+finger.add(occluder);
+
+// the rest of the hand is hidden geometry too, so another finger can cover the ring
+// [from landmark, to landmark, thickness in finger widths]
+const HAND_PARTS = [
+  [2, 3, 1.1], [3, 4, 1.0],
+  [5, 6, 1.0], [6, 7, 0.92], [7, 8, 0.82],
+  [9, 10, 1.0], [10, 11, 0.94], [11, 12, 0.84],
+  [14, 15, 0.9], [15, 16, 0.8],
+  [17, 18, 0.88], [18, 19, 0.8], [19, 20, 0.72],
+  [0, 5, 1.2], [0, 9, 1.2], [0, 13, 1.2], [0, 17, 1.2]
+];
+const handShape = new THREE.Group();
+handShape.visible = false;
+scene.add(handShape);
+const tube = new THREE.CylinderGeometry(0.5, 0.5, 1, 20);
+const ball = new THREE.SphereGeometry(0.5, 20, 14);
+const handMeshes = HAND_PARTS.map(() => {
+  const bone = new THREE.Mesh(tube, hiddenMaterial);
+  const tip = new THREE.Mesh(ball, hiddenMaterial);
+  bone.renderOrder = tip.renderOrder = -2;
+  handShape.add(bone, tip);
+  return { bone, tip };
+});
+
+// soft shadow on the skin around the band
+const shadow = new THREE.Mesh(
+  new THREE.CylinderGeometry(0.49, 0.49, 0.6, 48, 1, true),
+  new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    vertexShader: `
+      varying float along;
+      varying float facing;
+      void main() {
+        along = uv.y * 2.0 - 1.0;
+        facing = normalize(mat3(modelMatrix) * normal).z;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }`,
+    // light and soft, fades out along the finger and towards its edges,
+    // a darker skin color looks more natural than black
+    fragmentShader: `
+      varying float along;
+      varying float facing;
+      void main() {
+        float fade = 1.0 - abs(along);
+        float a = 0.22 * fade * fade * smoothstep(0.1, 0.9, facing);
+        gl_FragColor = vec4(0.22, 0.1, 0.06, a);
+      }`
+  })
+);
+shadow.rotation.x = Math.PI / 2;
+shadow.renderOrder = -1;
+finger.add(shadow);
+
+// a studio with a few soft lamps, polished gold needs darker areas to look like metal,
+// but they are not black, otherwise the gold looks dirty
+function makeStudioTexture() {
+  const lamps = [
+    // direction, size, strength
+    [-0.55, 0.75, 0.35, 0.36, 1.0],
+    [0.8, 0.35, 0.45, 0.2, 0.9],
+    [0.1, 0.5, -0.85, 0.45, 0.5],
+    [-0.9, -0.1, 0.4, 0.2, 0.45],
+    [0.25, 0.95, 0.2, 0.2, 0.8]
+  ].map(([x, y, z, size, power]) => ({ dir: new THREE.Vector3(x, y, z).normalize(), size, power }));
+  return makeSkyTexture(256, 128, (dir) => {
+    const sky = 0.1 + 0.16 * Math.max(dir.y, 0);
+    const skin = 0.14 * Math.max(-dir.y, 0); // warm light coming back from the hand
+    let light = sky;
+    for (const lamp of lamps) {
+      const angle = Math.acos(THREE.MathUtils.clamp(dir.dot(lamp.dir), -1, 1));
+      light += lamp.power * (1 - THREE.MathUtils.smoothstep(angle, lamp.size * 0.7, lamp.size * 1.5));
+    }
+    return [light + skin, light + skin * 0.65, light + skin * 0.5];
+  });
+}
+
+// builds a picture of everything around the ring, color(dir) returns values from 0 to 1
+function makeSkyTexture(w, h, color) {
+  const data = new Uint8Array(w * h * 4);
+  const dir = new THREE.Vector3();
+  for (let j = 0; j < h; j++) {
+    for (let i = 0; i < w; i++) {
+      const lat = ((j + 0.5) / h - 0.5) * Math.PI;
+      const lon = ((i + 0.5) / w - 0.5) * Math.PI * 2;
+      dir.set(Math.cos(lat) * Math.cos(lon), Math.sin(lat), Math.cos(lat) * Math.sin(lon));
+      const [r, g, b] = color(dir).map((v) => Math.min(255, Math.round(v * 255)));
+      data.set([r, g, b, 255], (j * w + i) * 4);
+    }
+  }
+  const texture = new THREE.DataTexture(data, w, h);
+  texture.mapping = THREE.EquirectangularReflectionMapping;
+  texture.magFilter = THREE.LinearFilter;
+  texture.minFilter = THREE.LinearFilter;
+  texture.wrapS = THREE.RepeatWrapping;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+// ---------- diamond ----------
+
+// bright and dark patches around the stone, this is what makes it sparkle
+function makeLightTexture() {
+  const spots = [];
+  let seed = 7;
+  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 140; i++) {
+    const y = random() * 2 - 1;
+    const a = random() * Math.PI * 2;
+    const r = Math.sqrt(1 - y * y);
+    const k = random();
+    const value = k < 0.28 ? 0.04 : k < 0.58 ? 0.26 : k < 0.85 ? 0.45 : 1;
+    spots.push({ dir: new THREE.Vector3(r * Math.cos(a), y, r * Math.sin(a)), value });
+  }
+  return makeSkyTexture(128, 64, (dir) => {
+    let best = -2, value = 0;
+    for (const spot of spots) {
+      const d = dir.dot(spot.dir);
+      if (d > best) { best = d; value = spot.value; }
+    }
+    return [value, value, value];
+  });
+}
+
+const lightTexture = makeLightTexture();
+
+// every flat facet of the stone becomes one plane for the shader
+function getFacets(geometry) {
+  const pos = geometry.attributes.position;
+  const index = geometry.index;
+  const count = index ? index.count : pos.count;
+  const corner = (i) => new THREE.Vector3().fromBufferAttribute(pos, index ? index.getX(i) : i);
+  geometry.computeBoundingSphere();
+  const size = geometry.boundingSphere.radius;
+  const facets = [];
+  for (let i = 0; i < count; i += 3) {
+    const a = corner(i);
+    const n = corner(i + 1).sub(a).cross(corner(i + 2).sub(a));
+    if (n.length() < size * size * 1e-7) continue;
+    n.normalize();
+    if (Math.abs(n.y) < 0.05) continue; // thin edge around the stone
+    const w = n.dot(a);
+    const known = facets.some((f) => f.x * n.x + f.y * n.y + f.z * n.z > 0.9995 && Math.abs(f.w - w) < size * 0.005);
+    if (!known) facets.push(new THREE.Vector4(n.x, n.y, n.z, w));
+  }
+  return facets;
+}
+
+function makeDiamondMaterial(geometry) {
+  const facets = getFacets(geometry);
+  return new THREE.ShaderMaterial({
+    defines: { PLANE_COUNT: facets.length },
+    uniforms: {
+      planes: { value: facets },
+      lights: { value: lightTexture },
+      roomColor: { value: roomColor }
+    },
+    vertexShader: $("diamondVertex").textContent,
+    fragmentShader: $("diamondFragment").textContent
+  });
+}
+
+// ---------- ring models ----------
+
+const loader = new GLTFLoader();
+const loaded = {};
+let current = 0;
+let goldIndex = 0;
+let caratIndex = 3;
+
+function loadRing(i) {
+  if (!loaded[i]) {
+    loaded[i] = loader.loadAsync("models/" + MODELS[i].file + "?v=" + MODEL_VERSION).then((gltf) => prepareRing(gltf.scene, MODELS[i]));
+    loaded[i].catch(() => { delete loaded[i]; });
+  }
+  return loaded[i];
+}
+
+// a little rougher, so the highlights are smaller and softer like polished jewelry
+const goldMaterial = new THREE.MeshStandardMaterial({ metalness: 1, roughness: 0.16, envMapIntensity: 2.7 });
+
+// makes the band thinner and a bit narrower, the inside of the band stays the same size
+function thinBand(band, inner, k) {
+  const geometry = band.geometry.clone();
+  const pos = geometry.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), y = pos.getY(i);
+    const r = Math.hypot(x, y);
+    if (r === 0) continue;
+    const s = (inner + (r - inner) * k) / r;
+    pos.setXYZ(i, x * s, y * s, pos.getZ(i) * 0.85);
+  }
+  band.geometry = geometry;
+}
+
+function prepareRing(object, config) {
+  const metal = [];
+  const stones = new Map(); // same parent and same shape -> one draw call
+  object.traverse((part) => {
+    if (!part.isMesh) return;
+    if (part.material.name.startsWith("Diamond")) {
+      const key = part.parent.uuid + part.geometry.uuid;
+      if (!stones.has(key)) stones.set(key, []);
+      stones.get(key).push(part);
+    } else {
+      metal.push(part);
+    }
+  });
+  metal.forEach((part) => { part.material = goldMaterial; });
+
+  // In the newer models the head sits at the middle of the ring. Then it is moved
+  // down to the bottom of the setting, so a bigger stone grows from the band
+  // and does not fly away from it.
+  const head = object.getObjectByName("Head");
+  if (head && head.position.length() === 0) {
+    const bottom = new THREE.Box3().setFromObject(head).min.y;
+    head.children.forEach((part) => { part.position.y -= bottom; });
+    head.position.y = bottom;
+  }
+
+  // the first five models are in millimeters, hole is in meters
+  const band = object.getObjectByName("Band");
+  if (band && config.band < 1) thinBand(band, (config.hole / 2) * 1000, config.band);
+
+  const materials = new Map();
+  for (const group of stones.values()) {
+    const { geometry, parent } = group[0];
+    if (!materials.has(geometry)) materials.set(geometry, makeDiamondMaterial(geometry));
+    const all = new THREE.InstancedMesh(geometry, materials.get(geometry), group.length);
+    group.forEach((part, i) => {
+      part.updateMatrix();
+      all.setMatrixAt(i, part.matrix);
+      parent.remove(part);
+    });
+    all.frustumCulled = false;
+    parent.add(all);
+  }
+
+  const ring = new THREE.Group();
+  ring.add(object);
+  ring.rotation.set(...config.rot.map(THREE.MathUtils.degToRad));
+  ring.scale.setScalar(config.fit / config.hole);
+  ring.position.y = config.lift;
+  ring.userData.carat = config.carat;
+  return ring;
+}
+
+// only the head grows with the stone, the band stays the same
+function applyCarat(ring) {
+  const k = Math.cbrt(CARATS[caratIndex] / ring.userData.carat);
+  for (const [name, side] of [["Head", 0], ["HeadLeft", -1], ["HeadRight", 1]]) {
+    const head = ring.getObjectByName(name);
+    if (!head) continue;
+    head.scale.setScalar(k);
+    if (side !== 0) {
+      // bigger side stones move further around the band
+      const distance = Math.hypot(head.position.x, head.position.y);
+      const angle = side * Math.asin(Math.min(0.46 * k, 0.85));
+      head.position.set(distance * Math.sin(angle), distance * Math.cos(angle), 0);
+      head.rotation.set(0, 0, -angle);
+    }
+  }
+}
+
+function setCarat(i) {
+  caratIndex = THREE.MathUtils.clamp(i, 0, CARATS.length - 1);
+  $("caratName").textContent = CARATS[caratIndex] + " ct";
+  ringHolder.children.forEach(applyCarat);
+}
+
+function setGold(i) {
+  goldIndex = (i + GOLDS.length) % GOLDS.length;
+  $("goldName").textContent = GOLDS[goldIndex].name;
+  const [r, g, b] = GOLDS[goldIndex].color.map((v) => Math.round(v * 255));
+  $("goldDot").style.background = "rgb(" + r + "," + g + "," + b + ")";
+}
+
+async function showRing(i) {
+  current = (i + MODELS.length) % MODELS.length;
+  const wanted = current;
+  $("ringName").textContent = MODELS[wanted].name;
+  try {
+    const ring = await loadRing(wanted);
+    if (wanted !== current) return; // another ring was picked while loading
+    ringHolder.clear();
+    ringHolder.add(ring);
+    applyCarat(ring);
+    modelError = "";
+  } catch (err) {
+    console.error(err);
+    if (wanted === current) {
+      ringHolder.clear();
+      modelError = "Could not load models/" + MODELS[wanted].file;
+    }
+  }
+}
+
+// ---------- hand pose ----------
+
+// MediaPipe has y down and z away from the camera, Three.js is the opposite
+const toVector = (p) => new THREE.Vector3(p.x, -p.y, -p.z);
+
+// Removes the shaking of the landmarks. A still hand is smoothed a lot and
+// a fast one almost not at all, so the ring does not stay behind.
+function smoothPoints(points, memory, unit, seconds) {
+  const follow = (hz) => 1 - Math.exp(-2 * Math.PI * hz * seconds);
+  if (memory.length === 0) {
+    points.forEach((p) => memory.push({ value: p.clone(), last: p.clone(), speed: 0 }));
+  }
+  return points.map((p, i) => {
+    const m = memory[i];
+    const speed = p.distanceTo(m.last) / unit / seconds;
+    m.speed += (speed - m.speed) * follow(4);
+    m.last.copy(p);
+    m.value.lerp(p, follow(2.5 + m.speed * 2));
+    return m.value.clone();
+  });
+}
+
+// The tracker sometimes mixes up left and right when the hand is seen from the side,
+// so the decision is made by many frames together. A bent finger is the best proof,
+// because fingers only bend towards the palm.
+function voteForHand(hand, backOfRight, bend) {
+  // MediaPipe expects a mirrored selfie picture, but we give it the raw camera image,
+  // so its "Left" and "Right" are swapped
+  let vote = hand.categoryName === "Right" ? hand.score : -hand.score;
+  if (bend.amount > 0.45) vote = 2 * Math.sign(backOfRight.dot(bend.back));
+  handVotes = THREE.MathUtils.clamp(handVotes + vote, -12, 12);
+  return handVotes >= 0 ? 1 : -1;
+}
+
+// how much the finger is bent (0 to 1) and which side is its back
+function getBend(w, axis) {
+  const next = w[15].clone().sub(w[14]).normalize();
+  const back = next.addScaledVector(axis, -next.dot(axis)).negate();
+  const amount = back.length();
+  return { amount, back: back.normalize() };
+}
+
+function getRingPose(px, w, hand) {
+  // how many pixels is one meter, measured on the palm
+  // A bone that points towards the camera looks short in the image and gives a wrong
+  // answer, this made the ring grow when the hand was turned to the side.
+  // So bones that lie flat to the camera count much more than the others.
+  let pixels = 0, meters = 0, trust = 0;
+  for (const [a, b] of [[0, 5], [0, 9], [0, 13], [0, 17], [5, 17], [13, 14], [9, 10], [5, 6]]) {
+    const flatLength = Math.hypot(w[a].x - w[b].x, w[a].y - w[b].y);
+    const realLength = Math.max(w[a].distanceTo(w[b]), 0.001);
+    const weight = Math.pow(flatLength / realLength, 4);
+    pixels += px[a].distanceTo(px[b]) * weight;
+    meters += flatLength * weight;
+    trust += weight;
+  }
+  const scale = pixels / Math.max(meters, 0.0001);
+  const gap = (w[5].distanceTo(w[9]) + w[9].distanceTo(w[13]) + w[13].distanceTo(w[17])) / 3;
+  const size = gap * FINGER_WIDTH * scale;
+
+  // direction on the screen comes from the image, the tilt from the 3D points
+  const axis = px[14].clone().sub(px[13]).divideScalar(scale);
+  axis.z = w[14].z - w[13].z;
+  axis.normalize();
+
+  // 1 = the ring finger lies flat to the camera, 0 = it points at the camera
+  fingerFlat = Math.hypot(w[14].x - w[13].x, w[14].y - w[13].y) / Math.max(w[14].distanceTo(w[13]), 0.001);
+  // when the hand is turned, the edge measuring stops, so the middle slowly goes back to the landmarks
+  if (fingerFlat < 0.75) centerShift *= 0.95;
+
+  // Everything about the back of the hand is worked out in the 3D points only.
+  // Mixing them with the picture turned the stone to the side of the finger.
+  const axis3d = w[14].clone().sub(w[13]).normalize();
+  const toKnuckle = (i) => w[i].clone().sub(w[0]);
+  const up = new THREE.Vector3()
+    .add(toKnuckle(17).cross(toKnuckle(13)))
+    .add(toKnuckle(13).cross(toKnuckle(9)))
+    .add(toKnuckle(9).cross(toKnuckle(5)))
+    .normalize();
+  const across = w[5].clone().sub(w[17]).normalize();
+  up.add(axis3d.clone().cross(across)).normalize();
+  up.addScaledVector(axis3d, -up.dot(axis3d)).normalize();
+
+  const bend = getBend(w, axis3d);
+  up.multiplyScalar(voteForHand(hand, up, bend));
+  if (up.dot(bend.back) > 0) {
+    up.lerp(bend.back, 0.6 * THREE.MathUtils.smoothstep(bend.amount, 0.35, 0.8)).normalize();
+  }
+  if (stoneTurned) up.negate();
+
+  // The 3D points can be a little turned compared to the picture. The finger in 3D is
+  // turned onto the finger in the picture, and the back of the hand is turned with it.
+  up.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(axis3d, axis));
+
+  // The depth is the least exact part, a small error there moves the stone to the side.
+  // Making the depth part a bit stronger keeps the stone on top of the finger.
+  up.z *= 1.4;
+  up.addScaledVector(axis, -up.dot(axis)).normalize();
+
+  const side = new THREE.Vector3().crossVectors(up, axis);
+  const rotation = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(side, up, axis));
+  const position = px[13].clone().lerp(px[14], RING_POSITION);
+
+  // move the ring to the real middle of the finger and give it the real width
+  const flat = new THREE.Vector2(px[14].x - px[13].x, px[14].y - px[13].y).normalize();
+  measureFinger(position, flat, size);
+  position.x += -flat.y * centerShift * size;
+  position.y += flat.x * centerShift * size;
+  // A real ring never changes its size. So the finger width is measured in meters
+  // during the first second, then it is locked. After that the ring only looks
+  // bigger or smaller when the hand comes closer to the camera or goes away.
+  // until enough measurements are saved the size still follows them
+  if (widthSamples.length < LOCK_AFTER || lockedMeters === 0) {
+    lockedMeters = gap * FINGER_WIDTH * widthRatio;
+  }
+  // The hand can not jump towards the camera, so the pixels per meter change slowly.
+  // When the hand is turned to the side most bones point at the camera, then the
+  // measurement is weak (low trust) and the old value is kept almost as it is.
+  if (smoothScale === 0) smoothScale = scale;
+  const change = THREE.MathUtils.clamp(scale / smoothScale, 0.96, 1.04); // at most 4% per frame
+  const trustNow = THREE.MathUtils.clamp(trust / 4, 0, 1);
+  smoothScale *= 1 + (change - 1) * 0.5 * trustNow;
+  return { position, rotation, size: lockedMeters * smoothScale, scale };
+}
+
+// ---------- finger edges ----------
+
+// The knuckle gap is only a rough guess of the finger width. So a short strip across
+// the finger is copied from the camera image, and the left and right edge of the skin
+// are found on every row of it.
+const STRIP_W = 96;     // pixels across the finger
+const STRIP_H = 7;      // rows along the finger
+const STRIP_SPAN = 2.2; // the strip is 2.2 finger widths long
+const EDGE_MIN = 36;    // smallest color change that counts as an edge
+const strip = document.createElement("canvas");
+strip.width = STRIP_W;
+strip.height = STRIP_H;
+const stripCtx = strip.getContext("2d", { willReadFrequently: true });
+
+let handSpeed = 0;     // how fast the ring finger moves, in palm fifths per second
+let fingerFlat = 1;    // 1 = the finger lies flat to the camera, 0 = it points at the camera
+const LOCK_AFTER = 25; // good width measurements needed before the size is locked
+let widthSamples = []; // measured finger widths, the middle value of them is used
+let lockedMeters = 0;  // finger width in meters, 0 = not known yet
+let smoothScale = 0;   // pixels per meter after smoothing
+let widthRatio = 1;   // measured width / width from the knuckles
+let centerShift = 0;  // measured middle - middle from the landmarks, in finger widths
+
+function measureFinger(position, flat, size) {
+  // a moving finger is blurry in the image, so its edges are not reliable.
+  // then we keep the last good width and middle, so the ring does not jump
+  if (handSpeed > 4) return;
+  // from the side or when the finger points at the camera the strip goes the wrong way
+  if (fingerFlat < 0.75) return;
+  // the image has y going down, the scene has y going up
+  const cx = position.x + frame.width / 2;
+  const cy = frame.height / 2 - position.y;
+  const ax = flat.x, ay = -flat.y;  // along the finger
+  const nx = ay, ny = -ax;          // across the finger, same side as in getRingPose
+  const ks = (size * STRIP_SPAN) / STRIP_W;
+  const kt = (size * 0.35) / STRIP_H;
+
+  stripCtx.setTransform(1, 0, 0, 1, 0, 0);
+  stripCtx.clearRect(0, 0, STRIP_W, STRIP_H);
+  stripCtx.setTransform(nx / ks, ax / kt, ny / ks, ay / kt,
+    STRIP_W / 2 - (cx * nx + cy * ny) / ks, STRIP_H / 2 - (cx * ax + cy * ay) / kt);
+  stripCtx.drawImage(frame, 0, 0);
+  const data = stripCtx.getImageData(0, 0, STRIP_W, STRIP_H).data;
+
+  const one = STRIP_W / STRIP_SPAN; // one finger width in strip pixels
+  const edges = findEdges(data, STRIP_W, STRIP_H, one);
+  const width = edges ? (edges.right - edges.left) / one : 0;
+  if (width > 0.75 && width < 1.5) {
+    const shift = ((edges.left + edges.right) / 2 - STRIP_W / 2) / one;
+    // Until the size is locked every good measurement is saved. The middle value of
+    // all of them is used, so a few wrong ones (a shadow, a crease) do not matter.
+    // After the lock only the middle of the finger is still followed.
+    if (widthSamples.length < LOCK_AFTER) {
+      widthSamples.push(THREE.MathUtils.clamp(width, 0.85, 1.3));
+      const sorted = [...widthSamples].sort((a, b) => a - b);
+      widthRatio = sorted[Math.floor(sorted.length / 2)];
+    }
+    // The landmarks are never far from the middle of the finger. A big shift means an
+    // edge was found on the wrong thing (the next finger, a face behind the hand),
+    // so the shift is kept small.
+    const safeShift = THREE.MathUtils.clamp(shift, -0.1, 0.1);
+    centerShift += (safeShift - centerShift) * 0.15;
+  }
+  // if the edges are not clear (fingers touching, dark room) the last values stay
+}
+
+// returns the left and right edge in strip pixels (middle of all rows), or null
+function findEdges(data, w, h, one) {
+  const mid = w / 2;
+  const near = Math.round(0.22 * one);
+  const far = Math.min(Math.round(1.05 * one), mid - 2);
+  const lefts = [], rights = [], widths = [];
+  for (let y = 0; y < h; y++) {
+    const left = strongestEdge(data, w, y, mid - far, mid - near);
+    const right = strongestEdge(data, w, y, mid + near, mid + far);
+    if (left === null || right === null) continue;
+    lefts.push(left);
+    rights.push(right);
+    widths.push(right - left);
+  }
+  if (widths.length < h * 0.6) return null;
+
+  const sort = (list) => list.sort((a, b) => a - b);
+  sort(lefts); sort(rights); sort(widths);
+  const q1 = widths[Math.floor(widths.length / 4)];
+  const q3 = widths[Math.floor((widths.length * 3) / 4)];
+  if (q3 - q1 > 0.15 * one) return null; // the rows do not agree
+  const half = Math.floor(lefts.length / 2);
+  return { left: lefts[half], right: rights[half] };
+}
+
+// the place with the biggest color change between x - 1 and x + 1
+function strongestEdge(data, w, y, from, to) {
+  let best = 0, bestX = null;
+  for (let x = Math.round(from); x <= Math.round(to); x++) {
+    const i = (y * w + x - 1) * 4;
+    const j = (y * w + x + 1) * 4;
+    if (data[i + 3] < 255 || data[j + 3] < 255) return null; // outside of the picture
+    const change = Math.abs(data[i] - data[j]) + Math.abs(data[i + 1] - data[j + 1]) + Math.abs(data[i + 2] - data[j + 2]);
+    if (change > best) { best = change; bestX = x; }
+  }
+  return best >= EDGE_MIN ? bestX : null;
+}
+
+function moveRing(pose, px, w) {
+  finger.position.copy(pose.position);
+  finger.scale.setScalar(pose.size * userSize);
+  if (hasPose) {
+    const turned = finger.quaternion.angleTo(pose.rotation);
+    // small changes are mostly shaking, big ones are a real turn of the hand
+    finger.quaternion.slerp(pose.rotation, Math.min(0.3 + turned * 2, 1));
+  } else {
+    finger.quaternion.copy(pose.rotation);
+    hasPose = true;
+  }
+
+  // put the hidden hand around the ring, with the ring itself at depth 0
+  const depth = THREE.MathUtils.lerp(w[13].z, w[14].z, RING_POSITION);
+  const at = (i) => px[i].clone().setZ((w[i].z - depth) * pose.scale);
+  const upright = new THREE.Vector3(0, 1, 0);
+  HAND_PARTS.forEach(([from, to, thickness], i) => {
+    const a = at(from), b = at(to);
+    const { bone, tip } = handMeshes[i];
+    const line = b.clone().sub(a);
+    // a bit thinner than the real fingers, otherwise from the side they hide
+    // the top of the band too early and the stone looks like it floats on a stick
+    const width = thickness * pose.size * 0.86;
+    bone.position.copy(a).lerp(b, 0.5);
+    bone.scale.set(width, line.length(), width);
+    bone.quaternion.setFromUnitVectors(upright, line.normalize());
+    tip.position.copy(b);
+    tip.scale.setScalar(width);
+  });
+}
+
+// ---------- camera and main loop ----------
+
+let hands = null;
+let facing = "user";
+let stoneTurned = false;
+let userSize = 1;
+let modelError = "";
+let lastVideoTime = -1;
+let lastSeen = 0;
+let lastLightCheck = 0;
+let hasPose = false;
+let lightKnown = false;
+let handVotes = 0;
+let imageMemory = [];
+let worldMemory = [];
+
+async function startCamera() {
+  if (video.srcObject) video.srcObject.getTracks().forEach((t) => t.stop());
+  const stream = await navigator.mediaDevices.getUserMedia({
+    video: { facingMode: facing, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } },
+    audio: false
+  });
+  video.srcObject = stream;
+  await video.play();
+  video.classList.toggle("mirror", facing === "user");
+  frame.classList.toggle("mirror", facing === "user");
+  canvas.classList.toggle("mirror", facing === "user");
+  forgetHand();
+}
+
+function forgetHand() {
+  hasPose = false;
+  handVotes = 0;
+  centerShift = 0;
+  widthSamples = [];
+  lockedMeters = 0;
+  smoothScale = 0;
+  widthRatio = 1;
+  imageMemory = [];
+  worldMemory = [];
+}
+
+function fitToVideo() {
+  const w = video.videoWidth, h = video.videoHeight;
+  if (canvas.width === w && canvas.height === h) return;
+  renderer.setSize(w, h, false);
+  frame.width = w;
+  frame.height = h;
+  camera.left = -w / 2;
+  camera.right = w / 2;
+  camera.top = h / 2;
+  camera.bottom = -h / 2;
+  camera.updateProjectionMatrix();
+}
+
+// The ring gets the same brightness and color as the hand in the camera image.
+const tiny = document.createElement("canvas");
+tiny.width = tiny.height = 16;
+const tinyCtx = tiny.getContext("2d", { willReadFrequently: true });
+const toLinear = (v) => Math.pow(v / 255, 2.2);
+
+function matchRoomLight() {
+  const r = finger.scale.x * 1.6;
+  const x = finger.position.x + frame.width / 2 - r;
+  const y = frame.height / 2 - finger.position.y - r;
+  tinyCtx.drawImage(frame, x, y, r * 2, r * 2, 0, 0, 16, 16);
+  const d = tinyCtx.getImageData(0, 0, 16, 16).data;
+  const pixels = [];
+  for (let i = 0; i < d.length; i += 4) {
+    if (d[i + 3] === 0) continue; // outside of the picture
+    const c = [toLinear(d[i]), toLinear(d[i + 1]), toLinear(d[i + 2])];
+    pixels.push({ c, light: c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11 });
+  }
+  if (pixels.length < 20) return;
+
+  // the brighter half of the area is the lit skin
+  pixels.sort((a, b) => b.light - a.light);
+  const lit = pixels.slice(0, Math.ceil(pixels.length / 2));
+  const mean = [0, 1, 2].map((k) => lit.reduce((sum, p) => sum + p.c[k], 0) / lit.length);
+  const light = mean[0] * 0.3 + mean[1] * 0.59 + mean[2] * 0.11;
+  // never below 0.5, so the ring stays bright in a dim room
+  const strength = THREE.MathUtils.clamp(Math.pow(light / 0.38, 0.8), 0.5, 1.15);
+
+  // compare with skin in white light, and take only a part of the difference
+  const skin = [1.45, 0.88, 0.62];
+  const color = mean.map((v, k) => strength * THREE.MathUtils.clamp(Math.pow(v / Math.max(light, 0.001) / skin[k], 0.35), 0.8, 1.25));
+  const speed = lightKnown ? 0.15 : 1;
+  roomColor.lerp(new THREE.Color().setRGB(...color), speed);
+  lightKnown = true;
+}
+
+function loop(now) {
+  requestAnimationFrame(loop);
+  if (video.readyState < 2 || !video.videoWidth) return;
+  if (video.currentTime === lastVideoTime) return;
+  lastVideoTime = video.currentTime;
+  fitToVideo();
+
+  // the picture on the screen is the same one the hand was found in,
+  // so the ring and the finger always move together
+  frameCtx.drawImage(video, 0, 0);
+  const result = hands.detectForVideo(frame, now);
+
+  if (result.landmarks.length > 0) {
+    const seconds = THREE.MathUtils.clamp((now - lastSeen) / 1000, 0.008, 0.1);
+    const hand = (result.handedness || result.handednesses)[0][0];
+    let px = result.landmarks[0].map((p) => new THREE.Vector3((p.x - 0.5) * frame.width, (0.5 - p.y) * frame.height, 0));
+    let world = result.worldLandmarks[0].map(toVector);
+    const palm = Math.max(px[0].distanceTo(px[9]), px[5].distanceTo(px[17]), 20);
+    px = smoothPoints(px, imageMemory, palm * 0.2, seconds);
+    world = smoothPoints(world, worldMemory, 0.018, seconds);
+    handSpeed = (imageMemory[13].speed + imageMemory[14].speed) / 2;
+    moveRing(getRingPose(px, world, hand), px, world);
+    lastSeen = now;
+    if (!lightKnown || now - lastLightCheck > 200) {
+      lastLightCheck = now;
+      matchRoomLight();
+    }
+  } else if (now - lastSeen > 250) {
+    forgetHand();
+  }
+
+  finger.visible = hasPose;
+  handShape.visible = hasPose && occluder.visible;
+  if (modelError) setStatus(modelError, "err");
+  else if (hasPose) setStatus("Ring on. Turn your hand to see it track.", "ok");
+  else setStatus("No hand yet. Show your open hand.");
+
+  goldMaterial.color.setRGB(...GOLDS[goldIndex].color).multiply(roomColor);
+  renderer.render(scene, camera);
+}
+
+$("prev").onclick = () => showRing(current - 1);
+$("next").onclick = () => showRing(current + 1);
+$("goldPrev").onclick = () => setGold(goldIndex - 1);
+$("goldNext").onclick = () => setGold(goldIndex + 1);
+$("caratDown").onclick = () => setCarat(caratIndex - 1);
+$("caratUp").onclick = () => setCarat(caratIndex + 1);
+function setSize(value) {
+  userSize = THREE.MathUtils.clamp(value, 0.6, 1.6);
+  $("sizeName").textContent = Math.round(userSize * 100) + "%";
+}
+$("smaller").onclick = () => setSize(userSize - 0.04);
+$("bigger").onclick = () => setSize(userSize + 0.04);
+$("turn").onclick = () => { stoneTurned = !stoneTurned; };
+$("occlusion").onclick = () => {
+  occluder.visible = !occluder.visible;
+  $("occlusion").textContent = occluder.visible ? "Back hidden" : "Back visible (test)";
+};
+$("flip").onclick = async () => {
+  facing = facing === "user" ? "environment" : "user";
+  try {
+    await startCamera();
+  } catch (err) {
+    console.error(err);
+    facing = facing === "user" ? "environment" : "user";
+    startCamera().catch(console.error);
+  }
+};
+window.addEventListener("keydown", (e) => {
+  if (e.key === "ArrowLeft") showRing(current - 1);
+  if (e.key === "ArrowRight") showRing(current + 1);
+});
+
+$("go").onclick = async () => {
+  $("go").disabled = true;
+  setStatus("Loading hand tracking...");
+  if (await start()) {
+    $("go").style.display = "none";
+    document.querySelectorAll(".panel").forEach((panel) => panel.classList.add("on"));
+  } else {
+    $("go").disabled = false;
+  }
+};
+
+async function start() {
+  try {
+    const { FilesetResolver, HandLandmarker } = await import(VISION_URL + "/vision_bundle.mjs");
+    const files = await FilesetResolver.forVisionTasks(VISION_URL + "/wasm");
+    hands = await HandLandmarker.createFromOptions(files, {
+      baseOptions: { modelAssetPath: HAND_MODEL_URL, delegate: "GPU" },
+      runningMode: "VIDEO",
+      numHands: 1
+    });
+  } catch (err) {
+    console.error(err);
+    setStatus("Hand tracking could not be loaded. Check the internet connection.", "err");
+    return false;
+  }
+  try {
+    await startCamera();
+  } catch (err) {
+    console.error(err);
+    setStatus("Camera could not be opened. Allow camera access and try again.", "err");
+    return false;
+  }
+  requestAnimationFrame(loop);
+  return true;
+}
+
+setGold(0);
+setCarat(3);
+showRing(0);
+</script>
+</body>
+</html>
