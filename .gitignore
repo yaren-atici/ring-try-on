@@ -2,3 +2,7 @@
 index_backup_*.html
 index_old.html
 yuzuk_devir_metni.md
+
+# videos for social media
+*.mp4
+!docs/demo.mp4

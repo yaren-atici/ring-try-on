@@ -4,6 +4,8 @@ A browser app that puts a 3D ring on your finger in real time using the webcam.
 It finds the hand, places the ring on the ring finger and hides the back of the
 band behind the finger, so it looks like you are really wearing it.
 
+**Live demo:** https://yaren-atici.github.io/ring-try-on/
+
 ![Ring Try-On demo](docs/demo.gif)
 
 ## Features
