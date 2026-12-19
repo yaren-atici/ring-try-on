@@ -24,6 +24,8 @@ band behind the finger, so it looks like you are really wearing it.
 A second page (`size.html`) finds your ring size at home, because most jewellery sites still ask you to
 wrap a string around your finger.
 
+![Ring size finder demo](docs/size-demo.gif)
+
 - **With a ring that fits:** hold any plastic card against the screen to set the scale, then lay the ring
   on a circle and match the circle to the inside edge. The page gives the inside diameter and the EU size.
 - **Without a ring:** take a photo of your hand with a card, a coin or a sheet of A4 paper as the ruler.
