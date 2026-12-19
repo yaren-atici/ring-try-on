@@ -6,3 +6,6 @@ yuzuk_devir_metni.md
 # videos for social media
 *.mp4
 !docs/demo.mp4
+
+# personal files
+*.pdf

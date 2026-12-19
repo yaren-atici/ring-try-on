@@ -19,6 +19,19 @@ band behind the finger, so it looks like you are really wearing it.
 - The ring takes the brightness and color of the room light from the camera image
 - Ring size is measured once from the finger edges in the image, then locked like a real ring
 
+## Ring size finder
+
+A second page (`size.html`) finds your ring size at home, because most jewellery sites still ask you to
+wrap a string around your finger.
+
+- **With a ring that fits:** hold any plastic card against the screen to set the scale, then lay the ring
+  on a circle and match the circle to the inside edge. The page gives the inside diameter and the EU size.
+- **Without a ring:** take a photo of your hand with a card, a coin or a sheet of A4 paper as the ruler.
+  Hand tracking finds the spot where a ring sits and the finger edges are found from the skin colour.
+  This is an estimate and can be one or two sizes off.
+
+Tested on my own finger: the screen method, the camera method and the size from a jeweller all landed on 57 to 58 mm.
+
 ## How it works
 
 1. Each camera frame is drawn to a canvas and sent to the hand tracker.
