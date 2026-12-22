@@ -1,0 +1,7 @@
+.env
+.env.*
+node_modules/
+index_backup_*.html
+index_old.html
+/*.mp4
+/*.pdf
